@@ -1,0 +1,34 @@
+pool:
+  vmImage: 'ubuntu-24.04'
+
+trigger:
+  - main
+  - feature/*
+
+parameters:
+  - name: environments
+    displayName: select environments
+    type: string
+    default: dev
+    values:
+      - qa
+      - prod
+
+stages:
+  - stage: "terraforminit"
+    jobs:
+      - job: 
+        steps:
+        - task: TerraformInstaller@1
+          inputs:
+            terraformVersion: 'latest'
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/${{parameters.environments}}'
+            backendServiceArm: 'nextops'
+            backendAzureRmStorageAccountName: 'nextopsstorage1223'
+            backendAzureRmContainerName: 'tfstate'
+            backendAzureRmKey: 'dev.tfstate'
+        
