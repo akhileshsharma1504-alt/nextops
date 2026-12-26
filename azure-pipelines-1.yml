@@ -1,0 +1,22 @@
+pool: selfhosted_nextops
+
+trigger:
+  - main
+  - feature/*
+
+
+stages:
+  - stage: "terraform init"
+    jobs:
+      - job: "terraform init"
+        steps:
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+            backendServiceArm: 'nextops_sc'
+            backendAzureRmResourceGroupName: 'rg-nextops-storage'
+            backendAzureRmStorageAccountName: 'nextopsstorage1223'
+            backendAzureRmContainerName: 'tfstate'
+            backendAzureRmKey: 'dev.tfstate'
