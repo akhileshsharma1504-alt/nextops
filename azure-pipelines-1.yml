@@ -6,9 +6,9 @@ trigger:
 
 
 stages:
-  - stage: "terraform init"
+  - stage: "terraforminit"
     jobs:
-      - job: "terraform init"
+      - job: "terraforminit"
         steps:
         - task: TerraformTask@5
           inputs:
