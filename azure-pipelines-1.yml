@@ -15,38 +15,32 @@ parameters:
 
 
 stages:
-  - stage: "Gitleaks"
+  - stage: Gitleaks
     jobs:
-    - job: "Gitleaks"
-      steps:
-      - task: PowerShell@2
-        inputs:
-            ScriptType: 'InlineScript'
-            Inline: |
-              # Install Gitleaks
-              winget install -e --id Gitleaks.Gitleaks --silent --accept-package-agreements --accept-source-agreements
-              
-              # Verify installation
-              gitleaks version
-              
-              # Run Gitleaks security scan and generate JSON report
-              gitleaks git --redact --report-format json --report-path gitleaks-report.json .
-              
-              # Capture exit code
-              $scanExitCode = $LASTEXITCODE
-              
-              # Check scan result
-              if ($scanExitCode -eq 0) {
-                  Write-Host "Gitleaks scan passed. No secrets detected."
-                  exit 0
-              }
-              else {
-                  Write-Host "##vso[task.logissue type=error]Gitleaks scan failed. Secrets detected or scan error."
-                  exit 1
-              }
-            errorActionPreference: 'continue'
-            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+      - job: Gitleaks
+        steps:
+          - task: PowerShell@2
+            displayName: 'Gitleaks scan'
+            inputs:
+              targetType: 'inline'
+              errorActionPreference: 'stop'
+              workingDirectory: '$(System.DefaultWorkingDirectory)'
+              script: |
+                $ver = "8.30.1"
+                $zip = "$(Agent.TempDirectory)\gitleaks.zip"
+                $dir = "$(Agent.TempDirectory)\gitleaks"
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$ver/gitleaks_${ver}_windows_x64.zip" -OutFile $zip -UseBasicParsing
+                Expand-Archive $zip $dir -Force
 
+                & "$dir\gitleaks.exe" git . --redact --report-format json --report-path "$(Build.ArtifactStagingDirectory)\gitleaks-report.json"
+                exit $LASTEXITCODE
+
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)'
+              artifact: 'gitleaks-report'
 
   - stage: "tflint"
     jobs:
