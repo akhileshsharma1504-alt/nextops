@@ -15,6 +15,33 @@ parameters:
 
 
 stages:
+  - stage: "tflint"
+    jobs:
+    - job: "tflint"
+      steps:
+      - task: PowerShell@2
+        displayName: 'Install and Run TFLint'
+        inputs:
+          targetType: 'inline'
+          errorActionPreference: 'stop'
+          workingDirectory: '$(System.DefaultWorkingDirectory)/nextops'
+          script: |
+            if (-not (Get-Command tflint -ErrorAction SilentlyContinue)) {
+              $dir = "$(Agent.ToolsDirectory)\tflint"
+              $zip = "$(Agent.TempDirectory)\tflint.zip"
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+              Invoke-WebRequest -Uri "https://github.com/terraform-linters/tflint/releases/latest/download/tflint_windows_amd64.zip" -OutFile $zip -UseBasicParsing
+              Expand-Archive -Path $zip -DestinationPath $dir -Force
+              $env:Path = "$dir;$env:Path"
+            }
+
+            tflint --version
+            tflint --init
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            tflint --recursive
+            exit $LASTEXITCODE
+
+
   - stage: "terraforminit"
     jobs:
       - job: "terraforminit"
