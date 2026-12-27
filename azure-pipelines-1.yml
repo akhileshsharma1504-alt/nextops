@@ -24,7 +24,7 @@ stages:
         inputs:
           targetType: 'inline'
           errorActionPreference: 'stop'
-          workingDirectory: '$(System.DefaultWorkingDirectory)/nextops'
+          workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
           script: |
             if (-not (Get-Command tflint -ErrorAction SilentlyContinue)) {
               $dir = "$(Agent.ToolsDirectory)\tflint"
