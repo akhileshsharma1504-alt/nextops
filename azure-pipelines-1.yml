@@ -50,7 +50,7 @@ stages:
             inputs:
               targetType: 'inline'
               errorActionPreference: 'stop'
-              workingDirectory: '$(System.DefaultWorkingDirectory)/enviroments/dev'
+              workingDirectory: '$(System.DefaultWorkingDirectory)\environments\dev'
               script: |
                 $ver = "8.30.1"
                 $zip = "$(Agent.TempDirectory)\gitleaks.zip"
@@ -75,7 +75,7 @@ stages:
           ScriptType: 'InlineScript'
           Inline: |
             $ErrorActionPreference = "Stop"
-            workingDirectory: '$(System.DefaultWorkingDirectory)/enviroments/dev'
+            workingDirectory: '$(System.DefaultWorkingDirectory)\environments\dev'
                   $ProgressPreference = "SilentlyContinue"
             
                   # Trivy version yahan change karo
@@ -103,7 +103,7 @@ stages:
                   & "$Dir\trivy.exe" fs --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --exit-code 1 "$(Build.SourcesDirectory)"
                   exit $LASTEXITCODE
           azurePowerShellVersion: 'LatestVersion'
-          workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+          workingDirectory: '$(System.DefaultWorkingDirectory)\environments\dev'
 
   - stage: "terraforminit"
     jobs:
