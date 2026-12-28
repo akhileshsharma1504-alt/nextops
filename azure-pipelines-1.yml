@@ -42,6 +42,7 @@ stages:
             exit $LASTEXITCODE
   
   - stage: Gitleaks
+    dependsOn: []
     jobs:
       - job: Gitleaks
         steps:
@@ -67,6 +68,7 @@ stages:
               targetPath: '$(Build.ArtifactStagingDirectory)'
               artifact: 'gitleaks-report'
   - stage: "Trivy"
+    dependsOn: []
     displayName: "Terraform IaC Security Scan"
     jobs:
       - job: "Trivy"
