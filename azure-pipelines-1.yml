@@ -113,7 +113,7 @@ stages:
             ArtifactName: 'Trivy-Report'
             publishLocation: 'Container'
       
-  - stage: "terraforminit"
+  - stage: "terraformpinit"
     jobs:
       - job: "terraforminit"
         steps:
@@ -127,3 +127,36 @@ stages:
             backendAzureRmStorageAccountName: 'nextopsstorage1223'
             backendAzureRmContainerName: 'tfstate'
             backendAzureRmKey: 'dev.tfstate'
+  - stage: "terraformplan"
+    jobs:
+      - job: "terraformplan"
+        steps:
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+            backendServiceArm: 'nextops_sc'
+            backendAzureRmResourceGroupName: 'rg-nextops-storage'
+            backendAzureRmStorageAccountName: 'nextopsstorage1223'
+            backendAzureRmContainerName: 'tfstate'
+            backendAzureRmKey: 'dev.tfstate'
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'plan'
+            workingDirectory: '$(System.DefaultWorkingDirectory)\environments\dev'
+            environmentServiceNameAzureRM: 'nextops_sc'
+  - stage: "manualapproval"
+    dependsOn: "terraformplan"
+    pool: server
+    condition: and (succeeded(),eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: "manualapproval"
+        steps:
+        - task: ManualValidation@1
+          inputs:
+            notifyUsers: 'akhilesh.sharma1504@gmail.com'
+            approvers: 'akhilesh.sharma1504@gmail.com'
+    
+        
