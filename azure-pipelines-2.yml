@@ -1,0 +1,161 @@
+pool: selfhosted_nextops
+
+trigger:
+  - main
+  - feature/*
+
+parameters: 
+  - name: environments
+    type: string
+    default: dev
+    values:
+      - dev
+      - qa
+      - prod
+
+
+stages:
+  - stage: "tflint"
+    jobs:
+    - job: "tflint"
+      steps:
+      - task: PowerShell@2
+        displayName: 'Install and Run TFLint'
+        inputs:
+          targetType: 'inline'
+          errorActionPreference: 'stop'
+          workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+          script: |
+            if (-not (Get-Command tflint -ErrorAction SilentlyContinue)) {
+              $dir = "$(Agent.ToolsDirectory)\tflint"
+              $zip = "$(Agent.TempDirectory)\tflint.zip"
+              [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+              Invoke-WebRequest -Uri "https://github.com/terraform-linters/tflint/releases/latest/download/tflint_windows_amd64.zip" -OutFile $zip -UseBasicParsing
+              Expand-Archive -Path $zip -DestinationPath $dir -Force
+              $env:Path = "$dir;$env:Path"
+            }
+
+            tflint --version
+            tflint --init
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            tflint --recursive
+            exit $LASTEXITCODE
+  
+  - stage: Gitleaks
+    dependsOn: []
+    jobs:
+      - job: Gitleaks
+        steps:
+          - task: PowerShell@2
+            displayName: 'Gitleaks scan'
+            inputs:
+              targetType: 'inline'
+              errorActionPreference: 'stop'
+              workingDirectory: '$(System.DefaultWorkingDirectory)\environments\dev'
+              script: |
+                $ver = "8.30.1"
+                $zip = "$(Agent.TempDirectory)\gitleaks.zip"
+                $dir = "$(Agent.TempDirectory)\gitleaks"
+                [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+                Invoke-WebRequest "https://github.com/gitleaks/gitleaks/releases/download/v$ver/gitleaks_${ver}_windows_x64.zip" -OutFile $zip -UseBasicParsing
+                Expand-Archive $zip $dir -Force
+
+                & "$dir\gitleaks.exe" git . --redact --report-format json --report-path "$(Build.ArtifactStagingDirectory)\gitleaks-report.json"
+                exit $LASTEXITCODE
+          - task: PublishPipelineArtifact@1
+            condition: succeededOrFailed()
+            inputs:
+              targetPath: '$(Build.ArtifactStagingDirectory)'
+              artifact: 'gitleaks-report'
+  - stage: "Trivy"
+    dependsOn: []
+    displayName: "Terraform IaC Security Scan"
+    jobs:
+      - job: "Trivy"
+        displayName: "Scan Terraform Code"
+        steps:
+        - task: PowerShell@2
+          displayName: "Install and Run Trivy"
+          inputs:
+            targetType: 'inline'
+            script: |
+
+              # Install Trivy
+              winget install -e --id AquaSecurity.Trivy --silent --accept-package-agreements --accept-source-agreements
+
+              # Verify installation
+              trivy --version
+
+              # Scan Terraform files
+              trivy config . --severity HIGH,CRITICAL --exit-code 1 --format json --output trivy-report.json
+
+              # Capture exit code
+              $scanExitCode = $LASTEXITCODE
+
+              # Check scan result
+              if ($scanExitCode -eq 0) {
+                  Write-Host "Trivy scan passed. No HIGH or CRITICAL issues found."
+                  exit 0
+              }
+              else {
+                  Write-Host "##vso[task.logissue type=error]Trivy scan failed. Security misconfiguration detected."
+                  exit 1
+              }
+
+            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+            failOnStderr: false
+
+        - task: PublishBuildArtifacts@1
+          displayName: "Publish Trivy Report"
+          condition: always()
+          inputs:
+            PathtoPublish: '$(System.DefaultWorkingDirectory)/environments/dev/trivy-report.json'
+            ArtifactName: 'Trivy-Report'
+            publishLocation: 'Container'
+      
+  - stage: "terraformpinit"
+    jobs:
+      - job: "terraforminit"
+        steps:
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+            backendServiceArm: 'nextops_sc'
+            backendAzureRmResourceGroupName: 'rg-nextops-storage'
+            backendAzureRmStorageAccountName: 'nextopsstorage1223'
+            backendAzureRmContainerName: 'tfstate'
+            backendAzureRmKey: 'dev.tfstate'
+  - stage: "terraformplan"
+    jobs:
+      - job: "terraformplan"
+        steps:
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'init'
+            workingDirectory: '$(System.DefaultWorkingDirectory)/environments/dev'
+            backendServiceArm: 'nextops_sc'
+            backendAzureRmResourceGroupName: 'rg-nextops-storage'
+            backendAzureRmStorageAccountName: 'nextopsstorage1223'
+            backendAzureRmContainerName: 'tfstate'
+            backendAzureRmKey: 'dev.tfstate'
+        - task: TerraformTask@5
+          inputs:
+            provider: 'azurerm'
+            command: 'plan'
+            workingDirectory: '$(System.DefaultWorkingDirectory)\environments\dev'
+            environmentServiceNameAzureRM: 'nextops_sc'
+  - stage: "manualapproval"
+    dependsOn: "terraformplan"
+    pool: server
+    condition: and (succeeded(),eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      - job: "manualapproval"
+        steps:
+        - task: ManualValidation@1
+          inputs:
+            notifyUsers: 'akhilesh.sharma1504@gmail.com'
+            approvers: 'akhilesh.sharma1504@gmail.com'
+    
